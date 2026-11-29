@@ -3,6 +3,7 @@ from django.db import transaction
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
+from core.categorias import obter_ou_criar_categoria
 from core.models import Servico, Auditoria
 from .base import ClinicaContextMixin
 from .permissions import (
@@ -57,9 +58,21 @@ class ServicoViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             user_agent=self.request.META.get("HTTP_USER_AGENT", ""),
         )
 
+    def _dados_extras(self, serializer):
+        clinica = self.get_clinica()
+        extras = {"clinica": clinica}
+
+        if "categoria" in serializer.validated_data:
+            extras["categoria"] = obter_ou_criar_categoria(
+                clinica,
+                serializer.validated_data["categoria"],
+            )
+
+        return extras
+
     @transaction.atomic
     def perform_create(self, serializer):
-        servico = serializer.save(clinica=self.get_clinica())
+        servico = serializer.save(**self._dados_extras(serializer))
 
         self._registrar_auditoria(
             servico,
@@ -72,7 +85,7 @@ class ServicoViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         servico = self.get_object()
         anteriores = self._snapshot(servico)
 
-        servico = serializer.save(clinica=self.get_clinica())
+        servico = serializer.save(**self._dados_extras(serializer))
 
         self._registrar_auditoria(
             servico,

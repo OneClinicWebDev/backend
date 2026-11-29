@@ -6,6 +6,7 @@ from django.contrib.postgres.constraints import ExclusionConstraint
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 from .validators import validar_cpf, validar_cnpj
 
 validate_cpf = validar_cpf
@@ -251,6 +252,30 @@ class Colaborador(models.Model):
 
     def __str__(self):
         return f"{self.usuario.nome_completo} - {self.clinica.nome_fantasia}"
+
+class Categoria(models.Model):
+    clinica = models.ForeignKey(
+        Clinica,
+        on_delete=models.CASCADE,
+        related_name="categorias",
+    )
+    nome = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "categorias"
+        ordering = ["nome"]
+        constraints = [
+            models.UniqueConstraint(
+                F("clinica"),
+                Lower("nome"),
+                name="uniq_categoria_nome_por_clinica",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nome
 
 class Servico(models.Model):
     clinica = models.ForeignKey(

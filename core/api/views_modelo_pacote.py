@@ -1,9 +1,9 @@
-
 from django.db import transaction
 
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
+from core.categorias import obter_ou_criar_categoria
 from core.models import ModeloPacote, Auditoria
 from .base import ClinicaContextMixin
 from .permissions import IsAdminOrSecretario
@@ -54,9 +54,21 @@ class ModeloPacoteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             user_agent=self.request.META.get("HTTP_USER_AGENT", ""),
         )
 
+    def _dados_extras(self, serializer):
+        clinica = self.get_clinica()
+        extras = {"clinica": clinica}
+
+        if "categoria" in serializer.validated_data:
+            extras["categoria"] = obter_ou_criar_categoria(
+                clinica,
+                serializer.validated_data["categoria"],
+            )
+
+        return extras
+
     @transaction.atomic
     def perform_create(self, serializer):
-        modelo = serializer.save(clinica=self.get_clinica())
+        modelo = serializer.save(**self._dados_extras(serializer))
 
         self._registrar_auditoria(
             modelo,
@@ -69,7 +81,7 @@ class ModeloPacoteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         modelo = self.get_object()
         anteriores = self._snapshot(modelo)
 
-        modelo = serializer.save(clinica=self.get_clinica())
+        modelo = serializer.save(**self._dados_extras(serializer))
 
         self._registrar_auditoria(
             modelo,

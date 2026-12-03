@@ -18,6 +18,7 @@ from .views_pacote import PacoteViewSet
 from .views_clinica import ClinicaViewSet
 from .views_modelo_pacote import ModeloPacoteViewSet
 from .views_categoria import CategoriaViewSet
+from core.assistente.views import AssistenteChatView
 
 router = DefaultRouter()
 router.register(r"clinica", ClinicaViewSet, basename="clinica")
@@ -38,4 +39,5 @@ urlpatterns = [
     path('auth/criar-clinica/', CadastroClinicaView.as_view(), name='criar_clinica'),
     path("auth/primeiro-acesso/", PrimeiroAcessoView.as_view(), name="primeiro_acesso"),
     path('', include(router.urls)),
+    path("assistente/chat/", AssistenteChatView.as_view(), name="assistente_chat"),
 ]

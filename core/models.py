@@ -199,8 +199,14 @@ class Cliente(models.Model):
         related_name="clientes",
     )
     telefone = models.CharField(max_length=20)
+    email = models.EmailField(max_length=254, blank=True, default="")
     cep = models.CharField(max_length=8, blank=True)
+    logradouro = models.CharField(max_length=200, blank=True, default="")
     numero_endereco = models.CharField(max_length=20, blank=True)
+    complemento = models.CharField(max_length=100, blank=True, default="")
+    bairro = models.CharField(max_length=100, blank=True, default="")
+    cidade = models.CharField(max_length=100, blank=True, default="")
+    uf = models.CharField(max_length=2, blank=True, default="")
     status_cadastro = models.CharField(
         max_length=10,
         choices=STATUS_CHOICES,

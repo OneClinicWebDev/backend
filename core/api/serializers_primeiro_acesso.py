@@ -7,8 +7,8 @@ from core.validators import validar_cpf
 
 from .serializers_core import ColaboradorSerializer
 
-
 class ColaboradorComPrimeiroAcessoSerializer(ColaboradorSerializer):
+    ativo = serializers.BooleanField(default=True, required=False)
     primeiro_acesso_pendente = serializers.SerializerMethodField()
 
     class Meta(ColaboradorSerializer.Meta):

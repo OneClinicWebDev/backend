@@ -155,6 +155,10 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             )
 
     def create(self, request, *args, **kwargs):
+        if request.colaborador.role.nome != Role.ADMIN:
+            raise PermissionDenied(
+                "Somente administradores podem cadastrar colaboradores."
+            )
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self._primeiro_acesso_gerado = None
@@ -166,6 +170,11 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        if self.request.colaborador.role.nome != Role.ADMIN:
+            raise PermissionDenied(
+                "Somente administradores podem cadastrar colaboradores."
+            )
+
         clinica = self.get_clinica()
         cpf = serializer.validated_data.pop("cpf", None)
         nome = serializer.validated_data.pop("nome_completo", "")
@@ -206,7 +215,11 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
 
         try:
             with transaction.atomic():
-                colaborador = serializer.save(clinica=clinica, usuario=usuario)
+                colaborador = serializer.save(
+                    clinica=clinica,
+                    usuario=usuario,
+                    ativo=True,
+                )
         except IntegrityError as exc:
             logger.exception("Falha de integridade ao criar colaborador")
             raise ValidationError({
@@ -226,10 +239,14 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         primeiro_acesso = None
 
         if not usuario.has_usable_password():
-            codigo, registro = gerar_codigo_primeiro_acesso(
-                colaborador,
-                self.request.user,
-            )
+            try:
+                codigo, registro = gerar_codigo_primeiro_acesso(
+                    colaborador,
+                    self.request.user,
+                )
+            except PrimeiroAcessoIndisponivel as exc:
+                raise ValidationError({"detail": str(exc)})
+
             primeiro_acesso = {
                 "codigo": codigo,
                 "expira_em": registro.expira_em.isoformat(),

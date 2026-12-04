@@ -22,7 +22,7 @@ class RegrasFinaisTestCase(APITestCase):
         )
 
         self.user_sec = Usuario.objects.create_user(
-            cpf="10950875929", nome_completo="Secretario", data_nascimento=date(1990, 1, 1), password="senha"
+            cpf="78071405000", nome_completo="Secretario", data_nascimento=date(1990, 1, 1), password="senha"
         )
         self.colab_sec = Colaborador.objects.create(
             usuario=self.user_sec, clinica=self.clinica, role=self.role_sec
@@ -43,7 +43,7 @@ class RegrasFinaisTestCase(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
     def test_secretario_pode_listar_colaboradores_mas_nao_editar(self):
-        self.autenticar("10950875929") 
+        self.autenticar("78071405000") 
         
         resp_get = self.client.get("/api/colaboradores/")
         self.assertEqual(resp_get.status_code, status.HTTP_200_OK)

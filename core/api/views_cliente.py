@@ -14,14 +14,14 @@ from core.models import (
     Pacote,
     ProcedimentoRealizado,
     SessaoPacote,
-    Usuario,
 )
+from core.usuarios import obter_ou_criar_usuario
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
     IsAdminOrSecretarioOuProfissionalAgenda,
 )
-from .serializers_core import ClienteSerializer
+from .serializers_cliente import ClienteSerializer
 
 
 class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
@@ -42,9 +42,16 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
     def _snapshot(self, cliente):
         return {
             "usuario_id": str(cliente.usuario_id),
+            "nome_completo": cliente.usuario.nome_completo,
             "telefone": cliente.telefone,
+            "email": cliente.email,
             "cep": cliente.cep,
+            "logradouro": cliente.logradouro,
             "numero_endereco": cliente.numero_endereco,
+            "complemento": cliente.complemento,
+            "bairro": cliente.bairro,
+            "cidade": cliente.cidade,
+            "uf": cliente.uf,
             "status_cadastro": cliente.status_cadastro,
         }
 
@@ -222,22 +229,15 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
-        cpf = serializer.validated_data.pop("cpf", None)
-        nome = serializer.validated_data.pop("nome_completo", "")
+        dados = serializer.validated_data
+        cpf = dados.pop("cpf", None)
+        nome = dados.pop("nome_completo", "")
+        nascimento = dados.pop("data_nascimento", None)
 
         if not cpf:
             raise ValidationError({"cpf": "O CPF é obrigatório para cadastrar o cliente."})
 
-        try:
-            usuario = Usuario.objects.get(cpf=cpf)
-        except Usuario.DoesNotExist:
-            from datetime import date
-            usuario = Usuario.objects.create_user(
-                cpf=cpf, 
-                nome_completo=nome, 
-                data_nascimento=date(1900, 1, 1),
-                password=None
-            )
+        usuario = obter_ou_criar_usuario(cpf, nome, nascimento)
 
         try:
             with transaction.atomic():

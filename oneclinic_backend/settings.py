@@ -40,7 +40,13 @@ REST_FRAMEWORK = {
         'anon': '20/minute',
         'user': '120/minute',
     },
+    'EXCEPTION_HANDLER': 'core.api.erros.tratar_erro',
 }
+
+NUM_PROXIES = os.getenv('NUM_PROXIES', '').strip()
+
+if NUM_PROXIES.isdigit():
+    REST_FRAMEWORK['NUM_PROXIES'] = int(NUM_PROXIES)
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
@@ -71,6 +77,7 @@ MIDDLEWARE = [
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'core.middleware.LimiteRequisicaoMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',

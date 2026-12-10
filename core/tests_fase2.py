@@ -476,7 +476,7 @@ class PerfilEClinicaTests(BaseFase2):
 
         resposta = client.post(
             "/api/auth/alterar-senha/",
-            {"senha_atual": "errada", "nova_senha": "OutraSenha456"},
+            {"senha_atual": "errada", "nova_senha": "OutraSenha456!"},
             format="json",
         )
 
@@ -487,7 +487,7 @@ class PerfilEClinicaTests(BaseFase2):
 
         resposta = client.post(
             "/api/auth/alterar-senha/",
-            {"senha_atual": SENHA, "nova_senha": "OutraSenha456"},
+            {"senha_atual": SENHA, "nova_senha": "OutraSenha456!"},
             format="json",
         )
 
@@ -497,7 +497,7 @@ class PerfilEClinicaTests(BaseFase2):
 
         login = APIClient().post(
             "/api/auth/login/",
-            {"cpf": self.usuario_admin.cpf, "password": "OutraSenha456"},
+            {"cpf": self.usuario_admin.cpf, "password": "OutraSenha456!"},
             format="json",
         )
         self.assertEqual(login.status_code, status.HTTP_200_OK)

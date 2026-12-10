@@ -34,7 +34,7 @@ class AdminEditaAgendaTestCase(TestCase):
         self.usuario_admin = self.criar_usuario("11144477735", "Admin Teste")
         self.usuario_sec = self.criar_usuario("22255588846", "Secretaria Teste")
         self.usuario_prof = self.criar_usuario("33366699957", "Profissional Teste")
-        self.usuario_cli = self.criar_usuario("44477700068", "Cliente Teste")
+        self.usuario_cli = self.criar_usuario("44477700083", "Cliente Teste")
         self.admin = Colaborador.objects.create(
             usuario=self.usuario_admin,
             clinica=self.clinica,

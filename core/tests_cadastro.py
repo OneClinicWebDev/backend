@@ -34,7 +34,7 @@ class CadastroClinicaTestCase(APITestCase):
             "cnpj": "11222333000181",
             "razao_social": "Clinica Teste LTDA",
             "nome_fantasia": "Clinica Teste",
-            "telefone": "47999999999",
+            "telefone": "47991234567",
             "profissionais_podem_editar_agenda": False,
         }
         data.update(overrides)
@@ -199,7 +199,7 @@ class AuditoriaImutabilidadeTestCase(TestCase):
             razao_social="Clinica Auditoria LTDA",
             nome_fantasia="Clinica Auditoria",
             cnpj="11222333000181",
-            telefone="47999999999",
+            telefone="47991234567",
         )
 
         self.auditoria = Auditoria.objects.create(
@@ -277,4 +277,4 @@ class AdminExclusaoProtegidaTestCase(TestCase):
                 self.assertFalse(
                     model_admin.has_delete_permission(request),
                     f"{model.__name__} permite exclusão pelo Django Admin.",
-                )        
+                )

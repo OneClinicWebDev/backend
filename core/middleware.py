@@ -4,6 +4,34 @@ from django.http import JsonResponse
 from core.models import Colaborador
 
 
+TAMANHO_MAXIMO_REQUISICAO = 256 * 1024
+
+
+class LimiteRequisicaoMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.path.startswith("/api/"):
+            try:
+                tamanho = int(request.META.get("CONTENT_LENGTH") or 0)
+            except ValueError:
+                tamanho = 0
+
+            if tamanho > TAMANHO_MAXIMO_REQUISICAO:
+                return JsonResponse(
+                    {
+                        "detail": (
+                            "O conteúdo enviado é grande demais. Reduza os "
+                            "textos e tente novamente."
+                        )
+                    },
+                    status=413,
+                )
+
+        return self.get_response(request)
+
+
 class ClinicaMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response

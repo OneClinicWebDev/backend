@@ -22,6 +22,22 @@ from .tools import construir_tools_para_contexto
 
 logger = logging.getLogger(__name__)
 
+LIMITE_CARACTERES_MENSAGEM = 2000
+
+
+def _erro_entrada(mensagem):
+    return Response({"detail": mensagem}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _rota_conhecida(rota, role):
+    if not isinstance(rota, str):
+        return ""
+
+    base = rota.split("?")[0].split("#")[0].strip().rstrip("/")
+    permitidas = {tela["rota"] for tela in obter_telas_permitidas(role)}
+
+    return base if base in permitidas else ""
+
 
 def _limitar_texto_resposta(
     texto: str, limite: int = LIMITE_CARACTERES_RESPOSTA
@@ -144,6 +160,9 @@ class AssistenteChatView(APIView):
         }
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return _erro_entrada("Digite uma mensagem para continuar.")
+
         try:
             contexto = self._obter_contexto(request)
         except PermissionDenied as exc:
@@ -160,14 +179,21 @@ class AssistenteChatView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        mensagem = (request.data.get("mensagem") or "").strip()
-        rota_atual = (request.data.get("rota_atual") or "").strip()
+        mensagem = request.data.get("mensagem")
         historico = request.data.get("historico") or []
+        rota_atual = _rota_conhecida(
+            request.data.get("rota_atual"), contexto["role"]
+        )
 
-        if not mensagem:
-            return Response(
-                {"detail": "Digite uma mensagem para continuar."},
-                status=status.HTTP_400_BAD_REQUEST,
+        if not isinstance(mensagem, str) or not mensagem.strip():
+            return _erro_entrada("Digite uma mensagem para continuar.")
+
+        mensagem = mensagem.strip()
+
+        if len(mensagem) > LIMITE_CARACTERES_MENSAGEM:
+            return _erro_entrada(
+                f"A mensagem pode ter no máximo {LIMITE_CARACTERES_MENSAGEM} "
+                "caracteres. Resuma sua pergunta e envie novamente."
             )
 
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -189,7 +215,10 @@ class AssistenteChatView(APIView):
                 if not isinstance(item, dict):
                     continue
                 papel = "model" if item.get("autor") == "ia" else "user"
-                texto = (item.get("texto") or "").strip()
+                texto = item.get("texto")
+                if not isinstance(texto, str):
+                    continue
+                texto = texto.strip()[:LIMITE_CARACTERES_MENSAGEM]
                 if texto:
                     contents.append(
                         types.Content(

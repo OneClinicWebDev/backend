@@ -1,7 +1,8 @@
-
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from core.models import (
@@ -11,12 +12,15 @@ from core.models import (
     Role,
     Auditoria,
 )
+from core.validators import validar_senha_nova
+from .limites import LimiteCadastroGeral, LimitePorCPF
 from .serializers_cadastro import CadastroClinicaSerializer
 
 
 class CadastroClinicaView(APIView):
     authentication_classes = []
     permission_classes = []
+    throttle_classes = [AnonRateThrottle, LimitePorCPF, LimiteCadastroGeral]
 
     @transaction.atomic
     def post(self, request):
@@ -42,6 +46,14 @@ class CadastroClinicaView(APIView):
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
         else:
+            try:
+                validar_senha_nova(data["password"])
+            except DjangoValidationError as exc:
+                return Response(
+                    {"password": exc.messages},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             usuario = Usuario.objects.create_user(
                 cpf=data["cpf"],
                 password=data["password"],

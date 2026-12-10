@@ -1,8 +1,8 @@
 import logging
-from datetime import date
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
@@ -13,6 +13,7 @@ from core.servicos_primeiro_acesso import (
     PrimeiroAcessoIndisponivel,
     gerar_codigo_primeiro_acesso,
 )
+from core.validators import idade_minima_do_papel, validar_data_nascimento
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
@@ -178,6 +179,7 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         clinica = self.get_clinica()
         cpf = serializer.validated_data.pop("cpf", None)
         nome = serializer.validated_data.pop("nome_completo", "")
+        nascimento = serializer.validated_data.pop("data_nascimento", None)
 
         if not cpf:
             raise ValidationError({"cpf": "O CPF é obrigatório para cadastrar o colaborador."})
@@ -185,10 +187,25 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         usuario = Usuario.objects.filter(cpf=cpf).first()
 
         if usuario is None:
+            if not nome:
+                raise ValidationError({
+                    "nome_completo": "Informe o nome completo do colaborador."
+                })
+
+            try:
+                nascimento = validar_data_nascimento(
+                    nascimento,
+                    idade_minima_do_papel(
+                        serializer.validated_data["role"].nome
+                    ),
+                )
+            except DjangoValidationError as exc:
+                raise ValidationError({"data_nascimento": exc.messages})
+
             usuario = Usuario.objects.create_user(
                 cpf=cpf,
                 nome_completo=nome,
-                data_nascimento=date(1900, 1, 1),
+                data_nascimento=nascimento,
                 password=None,
             )
         else:
@@ -224,8 +241,8 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             logger.exception("Falha de integridade ao criar colaborador")
             raise ValidationError({
                 "detail": (
-                    "Não foi possível salvar o colaborador: "
-                    f"{str(exc).splitlines()[0][:240]}"
+                    "Não foi possível salvar o colaborador. Confira se ele já "
+                    "está cadastrado e tente novamente."
                 )
             })
         except APIException:
@@ -233,7 +250,10 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         except Exception as exc:
             logger.exception("Erro inesperado ao criar colaborador")
             raise ValidationError({
-                "detail": f"Erro ao criar colaborador ({type(exc).__name__}): {str(exc)[:240]}"
+                "detail": (
+                    "Não foi possível salvar o colaborador agora. "
+                    "Tente novamente em instantes."
+                )
             })
 
         primeiro_acesso = None
@@ -315,8 +335,8 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             logger.exception("Falha de integridade ao atualizar colaborador")
             raise ValidationError({
                 "detail": (
-                    "Não foi possível atualizar o colaborador: "
-                    f"{str(exc).splitlines()[0][:240]}"
+                    "Não foi possível atualizar o colaborador. Confira se ele já "
+                    "está cadastrado e tente novamente."
                 )
             })
         except APIException:
@@ -324,7 +344,10 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         except Exception as exc:
             logger.exception("Erro inesperado ao atualizar colaborador")
             raise ValidationError({
-                "detail": f"Erro ao atualizar colaborador ({type(exc).__name__}): {str(exc)[:240]}"
+                "detail": (
+                    "Não foi possível atualizar o colaborador agora. "
+                    "Tente novamente em instantes."
+                )
             })
 
     @transaction.atomic

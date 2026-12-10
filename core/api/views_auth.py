@@ -4,13 +4,17 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
 )
 from django.db import transaction
 from core.models import Auditoria, Colaborador
+from core.validators import senha_e_fraca
+from .limites import LimitePorCPF, liberar_cpf
 from .serializers_auth import (
     AlterarSenhaSerializer,
     LoginSerializer,
@@ -30,10 +34,6 @@ def _dados_usuario(user):
 
 
 def _vinculos_do_usuario(user):
-    """
-    Clínicas que o usuário pode selecionar: vínculos de colaborador ativos
-    em clínicas ativas (as mesmas condições exigidas por HasClinicaContext).
-    """
     vinculos = (
         Colaborador.objects.filter(
             usuario=user,
@@ -59,15 +59,29 @@ def _vinculos_do_usuario(user):
     ]
 
 
+class TokenProtegidoView(TokenObtainPairView):
+    throttle_classes = [AnonRateThrottle, LimitePorCPF]
+
+    def post(self, request, *args, **kwargs):
+        resposta = super().post(request, *args, **kwargs)
+
+        if resposta.status_code == status.HTTP_200_OK:
+            liberar_cpf(request.data.get("cpf"))
+
+        return resposta
+
+
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = []
+    throttle_classes = [AnonRateThrottle, LimitePorCPF]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         user = serializer.validated_data["user"]
+        liberar_cpf(serializer.validated_data["cpf"])
         refresh = RefreshToken.for_user(user)
 
         return Response({
@@ -75,14 +89,11 @@ class LoginView(APIView):
             "refresh": str(refresh),
             "usuario": _dados_usuario(user),
             "vinculos": _vinculos_do_usuario(user),
+            "senha_fraca": senha_e_fraca(request.data.get("password")),
         })
 
 
 class MeView(APIView):
-    """
-    Devolve o usuário autenticado e suas clínicas selecionáveis, para o
-    frontend restaurar a sessão sem novo login. Não exige X-Clinica-ID.
-    """
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

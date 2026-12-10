@@ -2,24 +2,20 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from core.servicos_primeiro_acesso import concluir_primeiro_acesso
 
+from .limites import LimitePorCPF, LimitePrimeiroAcesso
 from .serializers_primeiro_acesso import PrimeiroAcessoSerializer
 
 MENSAGEM_CODIGO_INVALIDO = "CPF ou código inválido, expirado ou já utilizado."
 
 
-class PrimeiroAcessoThrottle(AnonRateThrottle):
-    rate = "10/min"
-
-
 class PrimeiroAcessoView(APIView):
     authentication_classes = []
     permission_classes = []
-    throttle_classes = [PrimeiroAcessoThrottle]
+    throttle_classes = [LimitePrimeiroAcesso, LimitePorCPF]
 
     def post(self, request):
         serializer = PrimeiroAcessoSerializer(data=request.data)

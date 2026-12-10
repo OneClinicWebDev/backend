@@ -119,7 +119,7 @@ class Clinica(models.Model):
         db_table = "clinicas"
         constraints = [
             models.CheckConstraint(
-                condition=Q(cnpj__regex=r"^[0-9]{14}$"),
+                condition=Q(cnpj__regex=r"^[0-9A-Z]{12}[0-9]{2}$"),
                 name="chk_cnpj_format",
             ),
             models.CheckConstraint(

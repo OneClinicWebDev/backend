@@ -19,7 +19,10 @@ from core.models import (
 from core.validators import (
     validar_cnpj,
     validar_cpf,
+    validar_data_nascimento,
+    validar_nome_pessoa,
     validar_telefone,
+    validar_texto_com_letras,
     validar_cep,
 )
 
@@ -93,24 +96,16 @@ class ClinicaAtualizacaoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(exc.messages) from exc
 
     def validate_razao_social(self, value):
-        value = value.strip()
-
-        if len(value) < 3:
-            raise serializers.ValidationError(
-                "Informe uma razão social com pelo menos 3 caracteres."
-            )
-
-        return value
+        try:
+            return validar_texto_com_letras(value, "A razão social", 3, 150)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate_nome_fantasia(self, value):
-        value = value.strip()
-
-        if len(value) < 2:
-            raise serializers.ValidationError(
-                "Informe um nome fantasia válido."
-            )
-
-        return value
+        try:
+            return validar_texto_com_letras(value, "O nome fantasia", 2, 100)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate_endereco(self, value):
         return value.strip()
@@ -133,7 +128,12 @@ class ColaboradorSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     cpf = serializers.CharField(write_only=True, required=False, max_length=14)
-    nome_completo = serializers.CharField(write_only=True, required=False, max_length=255)
+    nome_completo = serializers.CharField(write_only=True, required=False, max_length=300)
+    data_nascimento = serializers.DateField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     especialidades = serializers.ListField(
         child=serializers.CharField(max_length=100),
         required=False,
@@ -155,6 +155,7 @@ class ColaboradorSerializer(serializers.ModelSerializer):
             "pode_editar_agenda",
             "cpf",
             "nome_completo",
+            "data_nascimento",
             "especialidades",
             "created_at",
             "updated_at",
@@ -168,6 +169,15 @@ class ColaboradorSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate_nome_completo(self, value):
+        if self.instance is not None:
+            return value
+
+        try:
+            return validar_nome_pessoa(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def _processar_especialidades(self, colaborador, nomes_especialidades):
         role_obj = colaborador.role
@@ -200,6 +210,7 @@ class ColaboradorSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         especialidades = validated_data.pop("especialidades", None)
+        validated_data.pop("data_nascimento", None)
         colaborador = super().update(instance, validated_data)
         if especialidades is not None:
             self._processar_especialidades(colaborador, especialidades)

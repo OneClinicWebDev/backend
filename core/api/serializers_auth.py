@@ -1,12 +1,17 @@
-from datetime import date
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import authenticate
-from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
-from core.models import Usuario
-from core.validators import validar_cpf, validar_telefone_opcional
+from core.models import Colaborador, Role, Usuario
+from core.validators import (
+    IDADE_MINIMA_ADMIN,
+    IDADE_MINIMA_COLABORADOR,
+    validar_cpf,
+    validar_data_nascimento,
+    validar_nome_pessoa,
+    validar_senha_nova,
+    validar_telefone_opcional,
+)
 
 
 class LoginSerializer(serializers.Serializer):
@@ -17,6 +22,7 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(
         trim_whitespace=False,
         write_only=True,
+        max_length=128,
     )
 
     def validate(self, data):
@@ -56,22 +62,26 @@ class PerfilSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "cpf"]
 
     def validate_nome_completo(self, value):
-        value = value.strip()
-
-        if len(value) < 3:
-            raise serializers.ValidationError(
-                "Informe um nome com pelo menos 3 caracteres."
-            )
-
-        return value
+        try:
+            return validar_nome_pessoa(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate_data_nascimento(self, value):
-        if value < date(1900, 1, 1) or value >= date.today():
-            raise serializers.ValidationError(
-                "Informe uma data de nascimento válida."
-            )
+        eh_admin = (
+            self.instance is not None
+            and Colaborador.objects.filter(
+                usuario=self.instance,
+                ativo=True,
+                role__nome=Role.ADMIN,
+            ).exists()
+        )
+        minimo = IDADE_MINIMA_ADMIN if eh_admin else IDADE_MINIMA_COLABORADOR
 
-        return value
+        try:
+            return validar_data_nascimento(value, minimo)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate_telefone(self, value):
         try:
@@ -84,10 +94,12 @@ class AlterarSenhaSerializer(serializers.Serializer):
     senha_atual = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
+        max_length=128,
     )
     nova_senha = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
+        max_length=128,
     )
 
     def validate_senha_atual(self, value):
@@ -107,7 +119,7 @@ class AlterarSenhaSerializer(serializers.Serializer):
             })
 
         try:
-            validate_password(attrs["nova_senha"], user=user)
+            validar_senha_nova(attrs["nova_senha"], user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({
                 "nova_senha": list(exc.messages)

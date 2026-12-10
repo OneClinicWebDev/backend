@@ -1,9 +1,8 @@
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from core.servicos_primeiro_acesso import CODIGO_TAMANHO, normalizar_codigo
-from core.validators import validar_cpf
+from core.validators import validar_cpf, validar_senha_nova
 
 from .serializers_core import ColaboradorSerializer
 
@@ -24,10 +23,12 @@ class PrimeiroAcessoSerializer(serializers.Serializer):
     nova_senha = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
+        max_length=128,
     )
     confirmar_senha = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
+        max_length=128,
     )
 
     def validate_cpf(self, value):
@@ -53,7 +54,7 @@ class PrimeiroAcessoSerializer(serializers.Serializer):
             })
 
         try:
-            validate_password(attrs["nova_senha"])
+            validar_senha_nova(attrs["nova_senha"])
         except DjangoValidationError as exc:
             raise serializers.ValidationError({
                 "nova_senha": list(exc.messages)

@@ -3,7 +3,14 @@ from rest_framework import serializers
 
 from core.models import Cliente
 from core.usuarios import DATA_NASCIMENTO_PADRAO
-from core.validators import validar_cep, validar_cpf, validar_telefone
+from core.validators import (
+    IDADE_MINIMA_CLIENTE,
+    validar_cep,
+    validar_cpf,
+    validar_data_nascimento,
+    validar_nome_pessoa,
+    validar_telefone,
+)
 
 UFS = (
     "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS",
@@ -61,7 +68,7 @@ class ClienteSerializer(serializers.ModelSerializer):
     nome_completo = serializers.CharField(
         write_only=True,
         required=False,
-        max_length=255,
+        max_length=300,
     )
     data_nascimento = serializers.DateField(
         write_only=True,
@@ -146,12 +153,22 @@ class ClienteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(exc.messages) from exc
 
     def validate_nome_completo(self, value):
-        value = _texto(value)
-        if not value:
-            raise serializers.ValidationError(
-                "O nome completo é obrigatório."
-            )
-        return value
+        if self.instance is not None:
+            return value
+
+        try:
+            return validar_nome_pessoa(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+    def validate_data_nascimento(self, value):
+        if value is None or self.instance is not None:
+            return value
+
+        try:
+            return validar_data_nascimento(value, IDADE_MINIMA_CLIENTE)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
     def validate_telefone(self, value):
         try:

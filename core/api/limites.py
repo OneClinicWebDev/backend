@@ -40,3 +40,20 @@ class LimiteCadastroGeral(SimpleRateThrottle):
 
     def get_cache_key(self, request, view):
         return self.cache_format % {"scope": self.scope, "ident": "todos"}
+
+
+class LimiteConfirmacaoSenha(SimpleRateThrottle):
+    scope = "confirmacao_senha"
+    rate = "5/min"
+
+    def get_cache_key(self, request, view):
+        usuario = getattr(request, "user", None)
+        identificador = getattr(usuario, "pk", None)
+
+        if not identificador:
+            return None
+
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": str(identificador),
+        }

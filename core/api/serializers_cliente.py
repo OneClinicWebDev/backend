@@ -1,7 +1,9 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 
-from core.models import Cliente
+from core.models import Cliente, Role, Usuario
+from .identidade import motivo_identidade_bloqueada
 from core.usuarios import DATA_NASCIMENTO_PADRAO
 from core.validators import (
     IDADE_MINIMA_CLIENTE,
@@ -82,6 +84,9 @@ class ClienteSerializer(serializers.ModelSerializer):
     )
     cadastro_completo = serializers.SerializerMethodField()
     pendencias = serializers.SerializerMethodField()
+    identidade_editavel = serializers.SerializerMethodField()
+    cpf_editavel = serializers.SerializerMethodField()
+    identidade_motivo = serializers.SerializerMethodField()
 
     class Meta:
         model = Cliente
@@ -106,6 +111,9 @@ class ClienteSerializer(serializers.ModelSerializer):
             "data_nascimento",
             "cadastro_completo",
             "pendencias",
+            "identidade_editavel",
+            "cpf_editavel",
+            "identidade_motivo",
             "created_at",
             "updated_at",
         ]
@@ -117,9 +125,26 @@ class ClienteSerializer(serializers.ModelSerializer):
             "clinica",
             "cadastro_completo",
             "pendencias",
+            "identidade_editavel",
+            "cpf_editavel",
+            "identidade_motivo",
             "created_at",
             "updated_at",
         ]
+
+    def _eh_admin(self):
+        request = self.context.get("request")
+        colaborador = getattr(request, "colaborador", None)
+        return bool(colaborador and colaborador.role.nome == Role.ADMIN)
+
+    def get_identidade_motivo(self, obj):
+        return motivo_identidade_bloqueada(obj)
+
+    def get_identidade_editavel(self, obj):
+        return not motivo_identidade_bloqueada(obj)
+
+    def get_cpf_editavel(self, obj):
+        return self._eh_admin() and not motivo_identidade_bloqueada(obj)
 
     def get_usuario_cpf(self, obj):
         cpf = getattr(obj.usuario, "cpf", None)
@@ -145,7 +170,13 @@ class ClienteSerializer(serializers.ModelSerializer):
 
     def validate_cpf(self, value):
         if self.instance is not None:
-            return self.instance.usuario.cpf
+            atual = self.instance.usuario.cpf
+
+            if "*" in str(value) or str(value).strip() == "":
+                return atual
+
+            if "".join(filter(str.isdigit, str(value))) == atual:
+                return atual
 
         try:
             return validar_cpf(value)
@@ -154,7 +185,10 @@ class ClienteSerializer(serializers.ModelSerializer):
 
     def validate_nome_completo(self, value):
         if self.instance is not None:
-            return value
+            atual = self.instance.usuario.nome_completo
+
+            if " ".join(str(value or "").split()) == atual:
+                return atual
 
         try:
             return validar_nome_pessoa(value)
@@ -162,7 +196,10 @@ class ClienteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(exc.messages) from exc
 
     def validate_data_nascimento(self, value):
-        if value is None or self.instance is not None:
+        if value is None:
+            return value
+
+        if self.instance is not None and value == self.instance.usuario.data_nascimento:
             return value
 
         try:
@@ -203,8 +240,70 @@ class ClienteSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    def _aplicar_identidade(self, instance, cpf, nome, nascimento):
+        usuario = instance.usuario
+        mudancas = {}
+
+        if cpf is not None and cpf != usuario.cpf:
+            mudancas["cpf"] = cpf
+
+        if nome is not None and nome != usuario.nome_completo:
+            mudancas["nome_completo"] = nome
+
+        if (
+            nascimento is not None
+            and nascimento != usuario.data_nascimento
+            and not (
+                nascimento == DATA_NASCIMENTO_PADRAO
+                and usuario.data_nascimento == DATA_NASCIMENTO_PADRAO
+            )
+        ):
+            mudancas["data_nascimento"] = nascimento
+
+        if not mudancas:
+            return
+
+        motivo = motivo_identidade_bloqueada(instance)
+
+        if motivo:
+            raise serializers.ValidationError(
+                {campo: motivo for campo in mudancas}
+            )
+
+        if "cpf" in mudancas:
+            if not self._eh_admin():
+                raise serializers.ValidationError({
+                    "cpf": "Somente administradores podem corrigir o CPF."
+                })
+
+            if Usuario.objects.filter(cpf=mudancas["cpf"]).exclude(
+                pk=usuario.pk
+            ).exists():
+                raise serializers.ValidationError({
+                    "cpf": "Já existe uma pessoa cadastrada com este CPF."
+                })
+
+        if "data_nascimento" in mudancas:
+            try:
+                validar_data_nascimento(
+                    mudancas["data_nascimento"],
+                    IDADE_MINIMA_CLIENTE,
+                )
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({
+                    "data_nascimento": exc.messages
+                }) from exc
+
+        for campo, valor in mudancas.items():
+            setattr(usuario, campo, valor)
+
+        usuario.save(update_fields=[*mudancas.keys(), "updated_at"])
+
     def update(self, instance, validated_data):
-        validated_data.pop("cpf", None)
-        validated_data.pop("nome_completo", None)
-        validated_data.pop("data_nascimento", None)
-        return super().update(instance, validated_data)
+        cpf = validated_data.pop("cpf", None)
+        nome = validated_data.pop("nome_completo", None)
+        nascimento = validated_data.pop("data_nascimento", None)
+
+        with transaction.atomic():
+            self._aplicar_identidade(instance, cpf, nome, nascimento)
+            return super().update(instance, validated_data)

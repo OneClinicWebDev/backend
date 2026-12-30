@@ -244,6 +244,7 @@ class Colaborador(models.Model):
     )
     ativo = models.BooleanField(default=True)
     pode_editar_agenda = models.BooleanField(default=False)
+    telefone = models.CharField(max_length=20, blank=True, default="")
     especialidades = models.ManyToManyField(
         Especialidade,
         related_name="profissionais",

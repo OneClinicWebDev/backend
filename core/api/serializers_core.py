@@ -153,6 +153,7 @@ class ColaboradorSerializer(serializers.ModelSerializer):
             "role_nome",
             "ativo",
             "pode_editar_agenda",
+            "telefone",
             "cpf",
             "nome_completo",
             "data_nascimento",
@@ -176,6 +177,17 @@ class ColaboradorSerializer(serializers.ModelSerializer):
 
         try:
             return validar_nome_pessoa(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+    def validate_telefone(self, value):
+        value = str(value or "").strip()
+
+        if not value:
+            return ""
+
+        try:
+            return validar_telefone(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
 
@@ -220,119 +232,6 @@ class ColaboradorSerializer(serializers.ModelSerializer):
         representation = super().to_representation(instance)
         representation["especialidades"] = [esp.nome for esp in instance.especialidades.all()]
         return representation
-
-
-class ClienteSerializer(serializers.ModelSerializer):
-    usuario_nome = serializers.CharField(
-        source="usuario.nome_completo",
-        read_only=True,
-    )
-    usuario_cpf = serializers.SerializerMethodField()
-    cpf = serializers.CharField(write_only=True, required=False, max_length=14)
-    nome_completo = serializers.CharField(write_only=True, required=False, max_length=255)
-
-    class Meta:
-        model = Cliente
-        fields = [
-            "id",
-            "usuario",
-            "usuario_nome",
-            "usuario_cpf",
-            "clinica",
-            "telefone",
-            "cep",
-            "numero_endereco",
-            "status_cadastro",
-            "cpf",
-            "nome_completo",
-            "created_at",
-            "updated_at",
-        ]
-        read_only_fields = [
-            "id",
-            "usuario",
-            "usuario_nome",
-            "usuario_cpf",
-            "clinica",
-            "created_at",
-            "updated_at",
-        ]
-
-    def get_usuario_cpf(self, obj):
-        cpf = getattr(obj.usuario, "cpf", None)
-        if cpf and len(cpf) == 11:
-            return f"***.{cpf[3:6]}.{cpf[6:9]}-**"
-        return cpf
-
-    def validate_cpf(self, value):
-        if self.instance is not None:
-            cpf_atual = self.instance.usuario.cpf
-            cpf_informado = "".join(filter(str.isdigit, value))
-            if len(cpf_informado) == 6 and cpf_informado == cpf_atual[3:9]:
-                return cpf_atual
-
-        try:
-            cpf = validar_cpf(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-
-        if self.instance is not None:
-            existentes = Usuario.objects.filter(cpf=cpf).exclude(
-                pk=self.instance.usuario_id
-            )
-            if existentes.exists():
-                raise serializers.ValidationError(
-                    "Já existe um usuário cadastrado com este CPF."
-                )
-
-        return cpf
-
-    def validate_nome_completo(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError(
-                "O nome completo é obrigatório."
-            )
-        return value
-
-    def update(self, instance, validated_data):
-        cpf = validated_data.pop("cpf", None)
-        nome_completo = validated_data.pop("nome_completo", None)
-
-        with transaction.atomic():
-            usuario = instance.usuario
-            usuario_alterado = False
-
-            if cpf is not None and cpf != usuario.cpf:
-                usuario.cpf = cpf
-                usuario_alterado = True
-
-            if nome_completo is not None and nome_completo != usuario.nome_completo:
-                usuario.nome_completo = nome_completo
-                usuario_alterado = True
-
-            if usuario_alterado:
-                usuario.save()
-
-            return super().update(instance, validated_data)
-
-    def validate_telefone(self, value):
-        try:
-            return validar_telefone(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-
-    def validate_cep(self, value):
-        if not value or not value.strip():
-            return ""
-
-        try:
-            return validar_cep(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-
-    def validate_numero_endereco(self, value):
-        return value.strip()
 
 
 class ServicoSerializer(serializers.ModelSerializer):

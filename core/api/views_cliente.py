@@ -14,13 +14,15 @@ from core.models import (
     Pacote,
     ProcedimentoRealizado,
     SessaoPacote,
+    Usuario,
 )
-from core.usuarios import obter_ou_criar_usuario
+from core.usuarios import normalizar_cpf, obter_ou_criar_usuario
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
     IsAdminOrSecretarioOuProfissionalAgenda,
 )
+from .identidade import anotar_identidade
 from .serializers_cliente import ClienteSerializer
 
 
@@ -34,7 +36,7 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         return [IsAdminOrSecretario()]
 
     def get_queryset(self):
-        return (
+        return anotar_identidade(
             Cliente.objects.filter(clinica=self.get_clinica())
             .select_related("usuario", "clinica")
         )
@@ -43,6 +45,12 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         return {
             "usuario_id": str(cliente.usuario_id),
             "nome_completo": cliente.usuario.nome_completo,
+            "cpf_final": cliente.usuario.cpf[-2:],
+            "data_nascimento": (
+                cliente.usuario.data_nascimento.isoformat()
+                if cliente.usuario.data_nascimento
+                else None
+            ),
             "telefone": cliente.telefone,
             "email": cliente.email,
             "cep": cliente.cep,
@@ -237,6 +245,9 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         if not cpf:
             raise ValidationError({"cpf": "O CPF é obrigatório para cadastrar o cliente."})
 
+        usuario_existia = Usuario.objects.filter(
+            cpf=normalizar_cpf(cpf)
+        ).exists()
         usuario = obter_ou_criar_usuario(cpf, nome, nascimento)
 
         try:
@@ -253,7 +264,10 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         self._registrar_auditoria(
             cliente,
             Auditoria.CREATE,
-            dados_novos=self._snapshot(cliente),
+            dados_novos={
+                **self._snapshot(cliente),
+                "vinculou_usuario_existente": usuario_existia,
+            },
         )
 
     @transaction.atomic

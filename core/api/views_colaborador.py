@@ -13,9 +13,14 @@ from core.servicos_primeiro_acesso import (
     PrimeiroAcessoIndisponivel,
     gerar_codigo_primeiro_acesso,
 )
-from core.validators import idade_minima_do_papel, validar_data_nascimento
+from core.validators import (
+    idade_minima_do_papel,
+    validar_data_nascimento,
+    validar_telefone,
+)
 from .base import ClinicaContextMixin
 from .permissions import (
+    HasClinicaContext,
     IsAdminOrSecretario,
     IsAdminOrSecretarioOuProfissionalAgenda,
 )
@@ -29,6 +34,8 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
     permission_classes = [IsAdminOrSecretario]
 
     def get_permissions(self):
+        if getattr(self, "action", None) == "meu_vinculo":
+            return [HasClinicaContext()]
         if self.request.method in ['GET', 'HEAD', 'OPTIONS']:
             return [IsAdminOrSecretarioOuProfissionalAgenda()]
         return [IsAdminOrSecretario()]
@@ -46,6 +53,7 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             "role": colaborador.role.nome,
             "ativo": colaborador.ativo,
             "pode_editar_agenda": colaborador.pode_editar_agenda,
+            "telefone": colaborador.telefone,
         }
 
     def _registrar_auditoria(
@@ -185,6 +193,7 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             raise ValidationError({"cpf": "O CPF é obrigatório para cadastrar o colaborador."})
 
         usuario = Usuario.objects.filter(cpf=cpf).first()
+        usuario_existia = usuario is not None
 
         if usuario is None:
             if not nome:
@@ -278,12 +287,48 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         dados_auditoria["codigo_primeiro_acesso_gerado"] = (
             primeiro_acesso is not None
         )
+        dados_auditoria["vinculou_usuario_existente"] = usuario_existia
 
         self._registrar_auditoria(
             colaborador,
             Auditoria.CREATE,
             dados_novos=dados_auditoria,
         )
+
+    @action(detail=False, methods=["get", "patch"], url_path="meu-vinculo")
+    @transaction.atomic
+    def meu_vinculo(self, request):
+        colaborador = request.colaborador
+
+        if request.method == "PATCH":
+            if "telefone" not in request.data:
+                raise ValidationError({
+                    "telefone": "Informe o telefone profissional."
+                })
+
+            valor = str(request.data.get("telefone") or "").strip()
+
+            if valor:
+                try:
+                    valor = validar_telefone(valor)
+                except DjangoValidationError as exc:
+                    raise ValidationError({"telefone": exc.messages})
+
+            anteriores = self._snapshot(colaborador)
+            colaborador.telefone = valor
+            colaborador.save(update_fields=["telefone", "updated_at"])
+            self._registrar_auditoria(
+                colaborador,
+                Auditoria.UPDATE,
+                dados_anteriores=anteriores,
+                dados_novos=self._snapshot(colaborador),
+            )
+
+        return Response({
+            "colaborador_id": str(colaborador.pk),
+            "clinica_id": str(colaborador.clinica_id),
+            "telefone": colaborador.telefone,
+        })
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -298,6 +343,17 @@ class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         if colaborador.clinica_id != self.get_clinica().pk:
             raise PermissionDenied(
                 "O colaborador não pertence à clínica ativa."
+            )
+
+        if (
+            "telefone" in dados
+            and dados["telefone"] != colaborador.telefone
+            and self.request.colaborador.role.nome != Role.ADMIN
+            and colaborador.usuario_id != self.request.user.pk
+        ):
+            raise PermissionDenied(
+                "Somente administradores ou o próprio colaborador podem "
+                "alterar o telefone profissional."
             )
 
         novo_role = dados.get("role", colaborador.role)

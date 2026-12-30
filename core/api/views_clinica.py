@@ -1,10 +1,12 @@
 from rest_framework import viewsets, status
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
 
 from core.models import Clinica, Auditoria
 from .base import ClinicaContextMixin
+from .limites import LimiteConfirmacaoSenha
 from .permissions import IsAdmin
 from .serializers_core import (
     ClinicaAtualizacaoSerializer,
@@ -37,6 +39,29 @@ class ClinicaViewSet(ClinicaContextMixin, viewsets.GenericViewSet):
             partial=True,
         )
         serializer.is_valid(raise_exception=True)
+
+        novo_cnpj = serializer.validated_data.get("cnpj")
+
+        if novo_cnpj is not None and novo_cnpj != clinica.cnpj:
+            limite = LimiteConfirmacaoSenha()
+
+            if not limite.allow_request(request, self):
+                raise Throttled(wait=limite.wait())
+
+            senha = request.data.get("senha_atual")
+
+            if not senha:
+                raise ValidationError({
+                    "senha_atual": (
+                        "Para alterar o CNPJ, informe sua senha de acesso."
+                    )
+                })
+
+            if not request.user.check_password(str(senha)):
+                raise ValidationError({
+                    "senha_atual": "A senha informada está incorreta."
+                })
+
         serializer.save()
 
         Auditoria.objects.create(

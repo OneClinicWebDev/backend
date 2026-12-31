@@ -6,4 +6,7 @@ class CoreConfig(AppConfig):
     name = "core"
 
     def ready(self):
-        from . import signals  
+        from . import signals
+        from .auditoria_central import conectar
+
+        conectar()

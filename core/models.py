@@ -855,11 +855,19 @@ class Auditoria(models.Model):
     UPDATE = "UPDATE"
     DELETE = "DELETE"
     DEACTIVATE = "DEACTIVATE"
+    LOGIN = "LOGIN"
+    LOGIN_FALHA = "LOGIN_FALHA"
+    LOGOUT = "LOGOUT"
+    SENHA_ALTERADA = "SENHA_ALTERADA"
     ACAO_CHOICES = [
         (CREATE, "Criação"),
         (UPDATE, "Atualização"),
         (DELETE, "Exclusão"),
         (DEACTIVATE, "Desativação"),
+        (LOGIN, "Login"),
+        (LOGIN_FALHA, "Falha de login"),
+        (LOGOUT, "Logout"),
+        (SENHA_ALTERADA, "Senha alterada"),
     ]
     ORIGEM_CHOICES = [
         ("USUARIO", "Usuário via API"),
@@ -869,6 +877,8 @@ class Auditoria(models.Model):
         Clinica,
         on_delete=models.PROTECT,
         related_name="auditorias",
+        null=True,
+        blank=True,
     )   
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL,

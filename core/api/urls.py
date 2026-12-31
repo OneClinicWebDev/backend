@@ -18,12 +18,14 @@ from .views_pacote import PacoteViewSet
 from .views_clinica import ClinicaViewSet
 from .views_modelo_pacote import ModeloPacoteViewSet
 from .views_categoria import CategoriaViewSet
+from .views_auditoria import AuditoriaViewSet
 from core.assistente.views import AssistenteChatView
 
 router = DefaultRouter()
 router.register(r"clinica", ClinicaViewSet, basename="clinica")
 router.register(r"clientes", ClienteViewSet, basename="cliente")
 router.register(r"colaboradores", ColaboradorViewSet, basename="colaborador")
+router.register(r"auditoria", AuditoriaViewSet, basename="auditoria")
 router.register(r"categorias", CategoriaViewSet, basename="categoria")
 router.register(r"servicos", ServicoViewSet, basename="servico")
 router.register(r"modelos-pacote", ModeloPacoteViewSet, basename="modelo-pacote")

@@ -320,6 +320,8 @@ class ConsumoViewSet(GestaoMixin, mixins.ListModelMixin, mixins.RetrieveModelMix
         "*": ADMIN_SEC,
         "ajustar": (Role.ADMIN, Role.PROFISSIONAL),
         "do_procedimento": TODOS,
+        "por_agendamento": TODOS,
+        "aplicar_kit": (Role.ADMIN, Role.SECRETARIO, Role.PROFISSIONAL),
     }
 
     def get_queryset(self):
@@ -371,6 +373,78 @@ class ConsumoViewSet(GestaoMixin, mixins.ListModelMixin, mixins.RetrieveModelMix
         self._consumo_acessivel(consumo)
         return Response(self.get_serializer(consumo).data)
 
+    @action(detail=False, methods=["get"], url_path="por-agendamento")
+    def por_agendamento(self, request):
+        valor = request.query_params.get("agendamento", "")
+
+        if not valor.isdigit():
+            raise RegraGestaoError("Informe o atendimento.")
+
+        clinica = self.get_clinica()
+        proc = (
+            ProcedimentoRealizado.objects.filter(
+                clinica=clinica, agendamento_id=int(valor)
+            )
+            .select_related("servico")
+            .first()
+        )
+
+        if proc is None:
+            return Response(
+                {"procedimento": None, "consumo": None, "kits": [], "detalhe": "O atendimento ainda não foi concluído."}
+            )
+
+        if (
+            request.role == Role.PROFISSIONAL
+            and proc.profissional_id != request.colaborador.pk
+        ):
+            raise RegraGestaoError(
+                "Você só pode ver o consumo dos seus próprios atendimentos."
+            )
+
+        consumo = (
+            ConsumoAtendimento.objects.filter(clinica=clinica, procedimento=proc)
+            .select_related("cliente__usuario", "procedimento__servico")
+            .prefetch_related("itens__produto")
+            .first()
+        )
+        kits = []
+
+        if consumo is None and proc.status == ProcedimentoRealizado.REALIZADO:
+            for kit in (
+                KitConsumo.objects.filter(clinica=clinica, ativo=True)
+                .select_related("servico", "modelo_pacote")
+                .prefetch_related("itens__produto")
+                .order_by("id")[:100]
+            ):
+                kits.append(
+                    {
+                        "id": kit.pk,
+                        "nome": (kit.servico.nome if kit.servico_id else kit.modelo_pacote.nome if kit.modelo_pacote_id else f"Kit {kit.pk}"),
+                        "sugerido": kit.servico_id == proc.servico_id,
+                        "itens": [
+                            {
+                                "produto_nome": i.produto.nome,
+                                "unidade": i.produto.unidade,
+                                "quantidade": str(i.quantidade),
+                            }
+                            for i in kit.itens.all()
+                        ],
+                    }
+                )
+
+            kits.sort(key=lambda k: (not k["sugerido"], k["nome"]))
+
+        return Response(
+            {
+                "procedimento": proc.pk,
+                "status": proc.status,
+                "servico_nome": proc.servico_nome,
+                "consumo": self.get_serializer(consumo).data if consumo else None,
+                "kits": kits,
+            }
+        )
+
     @action(detail=True, methods=["post"])
     def ajustar(self, request, pk=None):
         consumo = self.get_object()
@@ -417,6 +491,14 @@ class ConsumoViewSet(GestaoMixin, mixins.ListModelMixin, mixins.RetrieveModelMix
         if procedimento.status != ProcedimentoRealizado.REALIZADO:
             raise RegraGestaoError(
                 "O consumo só pode ser aplicado a atendimentos realizados."
+            )
+
+        if (
+            request.role == Role.PROFISSIONAL
+            and procedimento.profissional_id != request.colaborador.pk
+        ):
+            raise RegraGestaoError(
+                "Você só pode aplicar kits nos seus próprios atendimentos."
             )
 
         consumo = aplicar_kit_manual(

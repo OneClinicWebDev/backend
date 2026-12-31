@@ -16,6 +16,7 @@ from core.models import (
     Pacote,
     SessaoPacote,
 )
+from .paginacao import PaginaOpcional
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
@@ -25,6 +26,7 @@ from .serializers_core import MENSAGEM_PACOTE_ATIVO_DUPLICADO, PacoteSerializer
 
 
 class PacoteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
+    pagination_class = PaginaOpcional
     serializer_class = PacoteSerializer
     permission_classes = [IsAdminOrSecretario]
 

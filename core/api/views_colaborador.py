@@ -18,6 +18,7 @@ from core.validators import (
     validar_data_nascimento,
     validar_telefone,
 )
+from .paginacao import PaginaOpcional
 from .base import ClinicaContextMixin
 from .permissions import (
     HasClinicaContext,
@@ -30,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 class ColaboradorViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
+    pagination_class = PaginaOpcional
     serializer_class = ColaboradorComPrimeiroAcessoSerializer
     permission_classes = [IsAdminOrSecretario]
 

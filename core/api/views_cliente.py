@@ -18,6 +18,7 @@ from core.models import (
     Usuario,
 )
 from core.usuarios import normalizar_cpf, obter_ou_criar_usuario
+from .paginacao import PaginaOpcional
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
@@ -28,6 +29,7 @@ from .serializers_cliente import ClienteSerializer
 
 
 class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
+    pagination_class = PaginaOpcional
     serializer_class = ClienteSerializer
     permission_classes = [IsAdminOrSecretario]
 
@@ -37,10 +39,27 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         return [IsAdminOrSecretario()]
 
     def get_queryset(self):
-        return anotar_identidade(
+        queryset = anotar_identidade(
             Cliente.objects.filter(clinica=self.get_clinica())
             .select_related("usuario", "clinica")
         )
+
+        if self.action == "list":
+            busca = " ".join(self.request.query_params.get("busca", "").split())[:100]
+            if busca:
+                digitos = "".join(c for c in busca if c.isdigit())
+                filtro = Q(usuario__nome_completo__icontains=busca)
+                if len(digitos) >= 3:
+                    filtro |= Q(usuario__cpf__contains=digitos) | Q(telefone__contains=digitos)
+                queryset = queryset.filter(filtro)
+
+            situacao = self.request.query_params.get("status", "").upper()
+            if situacao in (Cliente.ATIVO, Cliente.INATIVO):
+                queryset = queryset.filter(status_cadastro=situacao)
+
+            queryset = queryset.order_by("usuario__nome_completo", "pk")
+
+        return queryset
 
     def _snapshot(self, cliente):
         return {

@@ -5,12 +5,14 @@ from rest_framework.response import Response
 
 from core.categorias import obter_ou_criar_categoria
 from core.models import Auditoria, ModeloPacote, Pacote
+from .paginacao import PaginaOpcional
 from .base import ClinicaContextMixin
 from .permissions import IsAdminOrSecretario
 from .serializers_core import ModeloPacoteSerializer
 
 
 class ModeloPacoteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
+    pagination_class = PaginaOpcional
     serializer_class = ModeloPacoteSerializer
     permission_classes = [IsAdminOrSecretario]
 

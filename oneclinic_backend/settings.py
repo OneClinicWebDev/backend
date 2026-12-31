@@ -46,7 +46,14 @@ REST_FRAMEWORK = {
 NUM_PROXIES = os.getenv('NUM_PROXIES', '').strip()
 
 if NUM_PROXIES.isdigit():
-    REST_FRAMEWORK['NUM_PROXIES'] = int(NUM_PROXIES)
+    NUM_PROXIES_EFETIVO = int(NUM_PROXIES)
+elif os.getenv('RENDER') and not DEBUG:
+    NUM_PROXIES_EFETIVO = 1
+else:
+    NUM_PROXIES_EFETIVO = 0
+
+if NUM_PROXIES_EFETIVO:
+    REST_FRAMEWORK['NUM_PROXIES'] = NUM_PROXIES_EFETIVO
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
@@ -78,6 +85,7 @@ MIDDLEWARE = [
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'core.middleware_ip.IpRealMiddleware',
     'core.middleware.LimiteRequisicaoMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',

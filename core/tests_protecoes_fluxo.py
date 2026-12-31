@@ -172,3 +172,31 @@ class ComandoPacotesAntigosTest(BaseFluxo):
         )
         c = Cobranca.objects.get(origem_id=str(pacote.pk))
         self.assertEqual(c.status, Cobranca.PAGA)
+
+
+class PaginacaoOpcionalTest(BaseFluxo):
+    def test_sem_parametros_lista_completa(self):
+        r = self.client.get("/api/clientes/")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(r.data, list)
+        self.assertEqual(len(r.data), 1)
+
+    def test_com_parametros_pagina(self):
+        r = self.client.get("/api/clientes/?tamanho=1&page=1")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.assertEqual(r.data["count"], 1)
+        self.assertEqual(len(r.data["results"]), 1)
+        r = self.client.get("/api/colaboradores/?page=1")
+        self.assertIn("results", r.data)
+        r = self.client.get("/api/servicos/?tamanho=500")
+        self.assertIn("results", r.data)
+
+    def test_busca_de_cliente(self):
+        r = self.client.get("/api/clientes/?busca=cliente&page=1")
+        self.assertEqual(r.data["count"], 1)
+        r = self.client.get("/api/clientes/?busca=inexistente&page=1")
+        self.assertEqual(r.data["count"], 0)
+        r = self.client.get("/api/clientes/?busca=11144477735&page=1")
+        self.assertEqual(r.data["count"], 1)
+        r = self.client.get("/api/clientes/?status=INATIVO&page=1")
+        self.assertEqual(r.data["count"], 0)

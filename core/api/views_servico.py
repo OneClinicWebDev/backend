@@ -1,10 +1,11 @@
 from django.db import transaction
+from django.utils import timezone
 
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
 from core.categorias import obter_ou_criar_categoria
-from core.models import Servico, Auditoria
+from core.models import Agendamento, Auditoria, Pacote, Servico
 from .base import ClinicaContextMixin
 from .permissions import (
     IsAdminOrSecretario,
@@ -101,6 +102,25 @@ class ServicoViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         if not servico.ativo:
             return Response(
                 {"detail": "O serviço já está inativo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if Agendamento.objects.filter(
+            clinica=servico.clinica,
+            servico=servico,
+            status__in=[Agendamento.PENDENTE, Agendamento.CONFIRMADO],
+            data_hora_inicio__gt=timezone.now(),
+        ).exists():
+            return Response(
+                {"detail": "Este procedimento possui agendamentos futuros. Reagende ou cancele esses agendamentos antes de desativá-lo, para não deixar clientes com horários sem serviço."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if Pacote.objects.filter(
+            clinica=servico.clinica, servico=servico, status=Pacote.ATIVO
+        ).exists():
+            return Response(
+                {"detail": "Este procedimento faz parte de pacotes ativos de clientes. Conclua ou cancele esses pacotes antes de desativá-lo, para que as sessões já pagas não fiquem sem atendimento."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

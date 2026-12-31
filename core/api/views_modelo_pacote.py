@@ -4,7 +4,7 @@ from rest_framework import status, viewsets
 from rest_framework.response import Response
 
 from core.categorias import obter_ou_criar_categoria
-from core.models import ModeloPacote, Auditoria
+from core.models import Auditoria, ModeloPacote, Pacote
 from .base import ClinicaContextMixin
 from .permissions import IsAdminOrSecretario
 from .serializers_core import ModeloPacoteSerializer
@@ -97,6 +97,14 @@ class ModeloPacoteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
         if not modelo.ativo:
             return Response(
                 {"detail": "O modelo de pacote já está inativo."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if Pacote.objects.filter(
+            clinica=modelo.clinica, modelo=modelo, status=Pacote.ATIVO
+        ).exists():
+            return Response(
+                {"detail": "Este modelo de pacote possui pacotes ativos de clientes. Conclua ou cancele esses pacotes antes de desativá-lo, para não afetar sessões já contratadas."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

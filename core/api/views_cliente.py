@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
+from django.utils import timezone
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -292,6 +293,23 @@ class ClienteViewSet(ClinicaContextMixin, viewsets.ModelViewSet):
             return Response(
                 {"detail": "O cliente já está inativo."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if Agendamento.objects.filter(
+            clinica=cliente.clinica,
+            cliente=cliente,
+            status__in=[Agendamento.PENDENTE, Agendamento.CONFIRMADO],
+            data_hora_inicio__gt=timezone.now(),
+        ).exists():
+            raise ValidationError(
+                "Este cliente possui agendamentos futuros. Cancele ou reagende esses horários antes de inativar o cadastro."
+            )
+
+        if Pacote.objects.filter(
+            clinica=cliente.clinica, cliente=cliente, status=Pacote.ATIVO
+        ).exists():
+            raise ValidationError(
+                "Este cliente possui pacotes ativos com sessões a realizar. Conclua ou cancele os pacotes antes de inativar o cadastro."
             )
 
         anteriores = self._snapshot(cliente)

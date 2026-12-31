@@ -12,7 +12,9 @@ from rest_framework_simplejwt.token_blacklist.models import (
     OutstandingToken,
 )
 from django.db import transaction
-from core.models import Auditoria, Colaborador
+from core.auditoria_seguranca import registrar_seguranca
+from core.models import Auditoria, Colaborador, Usuario
+from rest_framework.exceptions import ValidationError as ErroValidacaoDRF
 from core.validators import senha_e_fraca
 from .limites import LimitePorCPF, liberar_cpf
 from .serializers_auth import (
@@ -59,14 +61,51 @@ def _vinculos_do_usuario(user):
     ]
 
 
+def _usuario_pelo_cpf(request):
+    digitos = "".join(c for c in str(request.data.get("cpf") or "") if c.isdigit())
+    if len(digitos) != 11:
+        return None, digitos
+    return Usuario.objects.filter(cpf=digitos).first(), digitos
+
+
+def _falha_de_login(request):
+    try:
+        usuario, digitos = _usuario_pelo_cpf(request)
+        registrar_seguranca(
+            request,
+            Auditoria.LOGIN_FALHA,
+            usuario=usuario,
+            cpf=digitos,
+            detalhe={"motivo": "credenciais inválidas ou usuário inativo"},
+        )
+    except Exception:
+        pass
+
+
+def _sucesso_de_login(request):
+    try:
+        usuario, digitos = _usuario_pelo_cpf(request)
+        if usuario is not None:
+            registrar_seguranca(
+                request, Auditoria.LOGIN, usuario=usuario, detalhe={"via": "token"}
+            )
+    except Exception:
+        pass
+
+
 class TokenProtegidoView(TokenObtainPairView):
     throttle_classes = [AnonRateThrottle, LimitePorCPF]
 
     def post(self, request, *args, **kwargs):
-        resposta = super().post(request, *args, **kwargs)
+        try:
+            resposta = super().post(request, *args, **kwargs)
+        except Exception:
+            _falha_de_login(request)
+            raise
 
         if resposta.status_code == status.HTTP_200_OK:
             liberar_cpf(request.data.get("cpf"))
+            _sucesso_de_login(request)
 
         return resposta
 
@@ -78,9 +117,15 @@ class LoginView(APIView):
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+
+        try:
+            serializer.is_valid(raise_exception=True)
+        except ErroValidacaoDRF:
+            _falha_de_login(request)
+            raise
 
         user = serializer.validated_data["user"]
+        registrar_seguranca(request, Auditoria.LOGIN, usuario=user, detalhe={"via": "login"})
         liberar_cpf(serializer.validated_data["cpf"])
         refresh = RefreshToken.for_user(user)
 
@@ -127,6 +172,7 @@ class LogoutView(APIView):
                 )
 
             token.blacklist()
+            registrar_seguranca(request, Auditoria.LOGOUT, usuario=request.user)
 
         except (TokenError, KeyError, TypeError, ValueError):
             return Response(
@@ -204,6 +250,8 @@ class AlterarSenhaView(APIView):
 
         for token in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=token)
+
+        registrar_seguranca(request, Auditoria.SENHA_ALTERADA, usuario=user)
 
         refresh = RefreshToken.for_user(user)
 
